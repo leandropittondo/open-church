@@ -5,6 +5,7 @@ import {
   PhysicalSize,
   availableMonitors,
   currentMonitor,
+  getCurrentWindow,
 } from "@tauri-apps/api/window";
 import { WebviewWindow, getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { Slide } from "./data";
@@ -104,6 +105,8 @@ export async function openProjector(): Promise<void> {
   } else {
     await win.show();
   }
+  // macOS gives the new fullscreen window the keyboard; the operator keeps working in the main window.
+  await getCurrentWindow().setFocus();
 }
 
 export async function closeProjector(): Promise<void> {

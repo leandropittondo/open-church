@@ -37,6 +37,21 @@ function selectionKey(s: Selection): string {
     : `reading:${s.reading.book}:${s.reading.chapter}:${s.reading.from}:${s.reading.to}`;
 }
 
+function extendReading(books: Book[], r: Reading, delta: number): Reading | null {
+  const chapters = books[r.book]?.chapters ?? [];
+  if (delta > 0) {
+    if (r.to < (chapters[r.chapter - 1]?.length ?? 0)) return { ...r, to: r.to + 1 };
+    if (r.chapter < chapters.length) return { ...r, chapter: r.chapter + 1, from: 1, to: 1 };
+  } else {
+    if (r.from > 1) return { ...r, from: r.from - 1 };
+    if (r.chapter > 1) {
+      const last = chapters[r.chapter - 2].length;
+      return { ...r, chapter: r.chapter - 1, from: last, to: last };
+    }
+  }
+  return null;
+}
+
 function fromItem(item: ServiceItem): Selection | null {
   if (item.kind === "song") return { kind: "song", songId: item.songId };
   if (item.kind === "reading") return { kind: "reading", reading: item };
@@ -112,6 +127,8 @@ export default function App() {
     (s: Selection, index = 0) => {
       const data = resolve(s);
       if (!data || !data.slides.length) return;
+      // A focused text field (e.g. the song search) would swallow the arrow keys.
+      if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
       setSelection(s);
       void show({
         key: selectionKey(s),
@@ -126,13 +143,22 @@ export default function App() {
   const step = useCallback(
     (delta: number) => {
       if (!live) return;
-      const index = Math.min(
-        Math.max(live.index + delta, 0),
-        live.slides.length - 1,
-      );
+      const target = live.index + delta;
+      // A reading continues past its range: next/previous verse, then the next/previous chapter.
+      if ((target < 0 || target >= live.slides.length) && selection?.kind === "reading" && selectionKey(selection) === live.key && books) {
+        const next = extendReading(books, selection.reading, delta);
+        if (next) {
+          const count = next.to - next.from + 1;
+          const sameChapter = next.chapter === selection.reading.chapter;
+          setBibleReading(next);
+          present({ kind: "reading", reading: next }, delta > 0 ? (sameChapter ? count - 1 : 0) : 0);
+        }
+        return;
+      }
+      const index = Math.min(Math.max(target, 0), live.slides.length - 1);
       if (index !== live.index) void show({ ...live, index });
     },
-    [live, show],
+    [live, show, selection, books, present],
   );
 
   const toggleBlank = useCallback(() => {
