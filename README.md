@@ -5,9 +5,11 @@ A desktop app to run song lyrics and Bible readings on the projector during chur
 ## Features
 
 - **Agenda**: schedule services (name, date, time) and duplicate one to the next week.
-- **Service order**: songs, Bible readings and steps (prayer, notices, sermon), each with an optional person responsible.
+- **Service order**: songs, Bible readings and steps (prayer, notices, sermon), each with an optional person responsible, images. Drag songs and verses in, or right-click it.
+- **Paste a service order**: paste the order as text, one part per line (`Prelúdio: HNC 228`, `Leitura Bíblica: Mateus 5.37, CI/IPB Art. 14`, `Cânticos: “Grande é o Senhor”`). Hymn numbers, quoted song titles, Bible and document references become items you can project; other lines become steps.
 - **Songs**: search by title, artist or a line of the lyrics. Slides are numbered `2/7`. Create, edit and delete songs in the app. Import a Holyrics export.
 - **Bible**: ARA and NVI, one search field. Type a reference (`Jo 3:16-18`, `Sl 23`, `Jo 1.3-` runs to the end of the chapter) or words from the text. Shift+click selects a range. The arrows stop at the last verse of the chapter.
+- **Documents**: IPB Constitution, Code of Discipline and Principles of Liturgy; Westminster Confession of Faith, Shorter and Larger Catechisms. Search by reference (`Art. 14`, `CFW 1.1`, `BC 1`) or words.
 - **Projection**: white text on a black slide, one stanza or verse per slide. Opens fullscreen on the second monitor.
 - **Phone remote**: control the slides from a phone on the same Wi-Fi. No internet and no app install needed.
 
@@ -57,6 +59,13 @@ python3 -I scripts/build-data.py <holyrics-export.json> <bible.sqlite> public/da
 
   ```bash
   python3 -I scripts/convert-bible-json.py <nvi.json> public/data/nvi.json
+  ```
+
+- **Documents**: build `documents.json` from the [IPB Constitution PDF](https://www.executivaipb.com.br/site/constituicao/constituicao.pdf) and the Westminster Standards JSON files from [ipbcb-api](https://github.com/GabriellAfonso/ipbcb-api/tree/main/server/features/doctrine/migrations/data):
+
+  ```bash
+  python3 -m pip install pypdf
+  python3 scripts/build-documents.py constituicao.pdf <westminster-dir> public/data/documents.json
   ```
 
 Rebuild the app after generating the data.

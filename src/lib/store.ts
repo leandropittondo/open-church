@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Reading } from "./data";
 
-/** `person` is who leads that part of the service (the roster). */
-type ItemBase = { key: string; person?: string };
+/** `person` is who leads that part of the service (the roster); `label` is its role in the order ("Prelúdio"). */
+type ItemBase = { key: string; person?: string; label?: string };
 
 export type ServiceItem =
   | (ItemBase & { kind: "song"; songId: string })
   | (ItemBase & { kind: "reading" } & Reading)
   | (ItemBase & { kind: "step"; title: string })
-  | (ItemBase & { kind: "image"; imageId: string; title: string });
+  | (ItemBase & { kind: "image"; imageId: string; title: string })
+  | (ItemBase & { kind: "document"; docId: string; ref: string; title: string });
 
 export type Service = {
   id: string;

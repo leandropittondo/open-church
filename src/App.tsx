@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Agenda } from "./components/Agenda";
 import { BiblePicker } from "./components/BiblePicker";
+import { DocumentsPane } from "./components/DocumentsPane";
+import { OrderImport } from "./components/OrderImport";
 import { RemoteButton } from "./components/RemoteButton";
 import { ServicePanel } from "./components/ServicePanel";
 import { SongLibrary } from "./components/SongLibrary";
@@ -26,6 +28,7 @@ import {
   openProjector,
   sendToProjector,
 } from "./lib/projector";
+import { type Doc, type DocRef, docRefTitle, docSlides, findSection, loadDocuments } from "./lib/documents";
 import { loadImage, saveImage } from "./lib/images";
 import { useSongLibrary } from "./lib/songs";
 import { itemKey, itemKind, itemTitle } from "./lib/items";
@@ -35,12 +38,14 @@ import { type Service, type ServiceItem, formatDate, uid, useServices } from "./
 type Selection =
   | { kind: "song"; songId: string }
   | { kind: "reading"; reading: Reading }
-  | { kind: "image"; imageId: string; title: string };
-type Tab = "agenda" | "songs" | "bible";
+  | { kind: "image"; imageId: string; title: string }
+  | { kind: "document"; docId: string; ref: string };
+type Tab = "agenda" | "songs" | "bible" | "docs";
 
 function selectionKey(s: Selection): string {
   if (s.kind === "song") return `song:${s.songId}`;
   if (s.kind === "image") return `image:${s.imageId}`;
+  if (s.kind === "document") return `doc:${s.docId}:${s.ref}`;
   return readingKey(s.reading);
 }
 
@@ -56,6 +61,7 @@ function fromItem(item: ServiceItem): Selection | null {
   if (item.kind === "song") return { kind: "song", songId: item.songId };
   if (item.kind === "reading") return { kind: "reading", reading: item };
   if (item.kind === "image") return { kind: "image", imageId: item.imageId, title: item.title };
+  if (item.kind === "document") return { kind: "document", docId: item.docId, ref: item.ref };
   return null;
 }
 
@@ -74,11 +80,15 @@ export default function App() {
   const [blank, setBlank] = useState(false);
   const [projectorOpen, setProjectorOpen] = useState(false);
   const [images, setImages] = useState<Map<string, string>>(new Map());
+  const [docs, setDocs] = useState<Doc[] | null>(null);
+  const [docRef, setDocRef] = useState<DocRef | null>(null);
+  const [pasting, setPasting] = useState(false);
 
   useEffect(() => {
     void Promise.all(BIBLE_VERSIONS.map(async (v) => [v.id, await loadBible(v.id)] as const)).then((loaded) =>
       setBibles(Object.fromEntries(loaded.filter(([, b]) => b.length))),
     );
+    void loadDocuments().then(setDocs);
     return answerReady();
   }, []);
 
@@ -121,6 +131,10 @@ export default function App() {
         const song = songsById.get(s.songId);
         return song ? { title: song.title, slides: songSlides(song) } : null;
       }
+      if (s.kind === "document") {
+        const found = docs && findSection(docs, s);
+        return found ? { title: `${found.doc.short} ${found.section.ref}`, slides: docSlides(found.doc, found.section) } : null;
+      }
       if (s.kind === "image") {
         const url = images.get(s.imageId);
         return url ? { title: s.title, slides: [{ text: "", image: url, label: "Imagem" }] } : null;
@@ -133,7 +147,7 @@ export default function App() {
           }
         : null;
     },
-    [songsById, booksFor, images],
+    [songsById, booksFor, images, docs],
   );
 
   const current = resolve(selection);
@@ -334,6 +348,7 @@ export default function App() {
           const s = fromItem(item);
           if (!s) return;
           setSelection(s);
+          if (s.kind === "document") setDocRef(s);
           if (s.kind === "reading") {
             setBibleReading(s.reading);
             setBibleVersion(versionOf(s.reading));
@@ -357,6 +372,7 @@ export default function App() {
             })
             .catch((e) => console.error("image", e));
         }}
+        onPasteOrder={() => setPasting(true)}
         onOpenLibrary={(next) => {
           setTab(next);
           requestAnimationFrame(() =>
@@ -385,6 +401,12 @@ export default function App() {
           >
             Bíblia
           </button>
+          <button
+            className={`tab ${tab === "docs" ? "is-active" : ""}`}
+            onClick={() => setTab("docs")}
+          >
+            Documentos
+          </button>
         </div>
         {tab === "agenda" ? (
           <Agenda
@@ -394,6 +416,22 @@ export default function App() {
             setActiveId={setActiveId}
             songsById={songsById}
             books={books}
+          />
+        ) : tab === "docs" ? (
+          <DocumentsPane
+            docs={docs}
+            selected={docRef}
+            onChange={(r) => {
+              setDocRef(r);
+              setSelection({ kind: "document", ...r });
+            }}
+            onPresent={(r) => {
+              setDocRef(r);
+              present({ kind: "document", ...r });
+            }}
+            onAdd={(r) =>
+              docs && addItem({ key: uid(), kind: "document", ...r, title: docRefTitle(docs, r) })
+            }
           />
         ) : tab === "songs" ? (
           <SongLibrary
@@ -444,6 +482,21 @@ export default function App() {
         onToggleBlank={toggleBlank}
         onToggleProjector={() => void toggleProjector()}
       />
+      {pasting && (
+        <OrderImport
+          songs={library.songs ?? []}
+          songsById={songsById}
+          books={books}
+          docs={docs}
+          version={bibleVersion}
+          hasItems={service.items.length > 0}
+          onClose={() => setPasting(false)}
+          onImport={(items, mode) => {
+            updateService((s) => ({ ...s, items: mode === "replace" ? items : [...s.items, ...items] }));
+            setPasting(false);
+          }}
+        />
+      )}
     </div>
   );
 }

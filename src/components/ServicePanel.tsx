@@ -7,7 +7,9 @@ import {
   ListChecks,
   Music,
   Pencil,
+  ClipboardPaste,
   Plus,
+  ScrollText,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -28,18 +30,21 @@ type Props = {
   onPresent: (item: ServiceItem) => void;
   onAddImage: (file: File, index: number) => void;
   onOpenLibrary: (tab: "songs" | "bible") => void;
+  onPasteOrder: () => void;
 };
 
 /** Drag payload for songs and verses dropped on the service order. */
 export const DRAG_TYPE = "application/x-open-church-item";
 export type DragItem =
   | { kind: "song"; songId: string }
-  | { kind: "reading"; book: number; chapter: number; from: number; to: number; version?: string };
+  | { kind: "reading"; book: number; chapter: number; from: number; to: number; version?: string }
+  | { kind: "document"; docId: string; ref: string; title: string };
 
 export function ItemIcon({ item }: { item: ServiceItem }) {
   if (item.kind === "song") return <Music size={14} />;
   if (item.kind === "reading") return <BookOpen size={14} />;
   if (item.kind === "image") return <ImageIcon size={14} />;
+  if (item.kind === "document") return <ScrollText size={14} />;
   return <ListChecks size={14} />;
 }
 
@@ -129,6 +134,9 @@ export function ServicePanel(props: Props) {
     <aside className="sidebar" onContextMenu={openMenu}>
       <div className="panel-head">
         <span className="eyebrow">Ordem do culto</span>
+        <button className="btn sm" onClick={props.onPasteOrder} title="Montar a ordem a partir de um texto">
+          <ClipboardPaste size={14} /> Colar ordem
+        </button>
       </div>
 
       <div className="service-meta">
@@ -259,9 +267,7 @@ export function ServicePanel(props: Props) {
                   {itemTitle(item, songsById, books)}
                 </span>
                 <span className="item-sub">
-                  {item.person
-                    ? `${itemKind(item)} · ${item.person}`
-                    : itemKind(item)}
+                  {[item.label || itemKind(item), item.person].filter(Boolean).join(" · ")}
                 </span>
               </span>
               <span className="row-actions on-hover">
@@ -362,6 +368,14 @@ export function ServicePanel(props: Props) {
             <BookOpen size={15} /> Adicionar versículo…
           </button>
           <div className="context-menu-sep" />
+          <button
+            onClick={() => {
+              setMenu(null);
+              props.onPasteOrder();
+            }}
+          >
+            <ClipboardPaste size={15} /> Colar ordem do culto…
+          </button>
           <button
             onClick={() => {
               setMenu(null);
