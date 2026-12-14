@@ -1,0 +1,65 @@
+# Open Church
+
+A desktop app to run song lyrics and Bible readings on the projector during church services. Built with Tauri 2 and React. It works offline and the interface is in Brazilian Portuguese.
+
+## Features
+
+- **Agenda**: schedule services (name, date, time) and duplicate one to the next week.
+- **Service order**: songs, Bible readings and steps (prayer, notices, sermon), each with an optional person responsible.
+- **Songs**: search by title, artist or a line of the lyrics. Create, edit and delete songs in the app. Import a Holyrics export.
+- **Bible**: book, chapter and verse picker, or type a reference (`Jo 3:16-18`, `Sl 23`). Shift+click selects a range.
+- **Projection**: white text on a black slide, one stanza or verse per slide, with the stanza name in the footer (`Estrofe 2 · 3/7`, `Coro`). Opens fullscreen on the second monitor.
+- **Phone remote**: control the slides from a phone on the same Wi-Fi. No internet and no app install needed.
+
+Everything is saved locally on the computer.
+
+## Shortcuts
+
+Shortcuts also work while the projector window has focus.
+
+| Key | Action |
+| --- | --- |
+| `→` `↓` space | Next slide |
+| `←` `↑` | Previous slide |
+| `B` | Black screen |
+| `Esc` | End the presentation and close the projector |
+
+## Phone remote
+
+1. Click **Controle pelo celular** and scan the QR code.
+2. The phone must be on the same network as the computer. A phone hotspot works too.
+
+The app serves the remote page on port 7420 (up to 7424). Every request needs the token from the QR code. On macOS, allow incoming connections the first time you are asked.
+
+## Development
+
+Requirements: [Bun](https://bun.sh), [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+bun install
+bun run tauri dev                  # run in development
+bun run tauri build --bundles app  # build the macOS app
+```
+
+## Song and Bible data
+
+This repository has no lyrics or Bible text. Most worship songs and Bible translations are copyrighted. The app starts with an empty library: you can create songs in the app or import your own data.
+
+`scripts/build-data.py` generates the data files in `public/data/` (ignored by git):
+
+```bash
+python3 -I scripts/build-data.py <holyrics-export.json> <bible.sqlite> public/data
+```
+
+- **Songs**: a JSON export of the Holyrics song library.
+- **Bible**: a SQLite file in the [bible-api](https://github.com/EduCintraBR/bible-api) format. Use a translation you are licensed to use.
+
+Rebuild the app after generating the data.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
