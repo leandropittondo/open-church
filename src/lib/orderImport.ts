@@ -115,6 +115,20 @@ function parseLine(line: string, ctx: Context): ImportedItem[] {
   }
   const items = found.sort((a, b) => a.pos - b.pos).map((f) => f.item);
 
+  // "Cântico de Resposta: Por que Ele vive": after the label, an unquoted song title.
+  if (!found.length && label) {
+    for (const piece of leftover) {
+      const song = findTitle(ctx.songs, piece);
+      found.push({
+        pos: 0,
+        item: song
+          ? { kind: "song", songId: song.id, label, person }
+          : { kind: "step", title: piece, label, person, missing: `“${piece}” não está na biblioteca nem é uma passagem` },
+      });
+    }
+    return found.map((f) => f.item);
+  }
+
   // Nothing to project: the whole line is a step. "Batismo - Fulano e Sicrana" names who leads it.
   if (!items.length) {
     const [title, person] = line.split(/\s+[–—-]\s+/, 2);
