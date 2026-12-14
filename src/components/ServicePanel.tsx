@@ -3,13 +3,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Image as ImageIcon,
   ListChecks,
   Music,
   Pencil,
   Plus,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Book, Song } from "../lib/data";
 import { itemKey, itemKind, itemTitle } from "../lib/items";
 import { type Service, type ServiceItem, formatDate, uid } from "../lib/store";
@@ -25,11 +26,20 @@ type Props = {
   liveKey: string | null;
   onSelect: (item: ServiceItem) => void;
   onPresent: (item: ServiceItem) => void;
+  onAddImage: (file: File, index: number) => void;
+  onOpenLibrary: (tab: "songs" | "bible") => void;
 };
+
+/** Drag payload for songs and verses dropped on the service order. */
+export const DRAG_TYPE = "application/x-open-church-item";
+export type DragItem =
+  | { kind: "song"; songId: string }
+  | { kind: "reading"; book: number; chapter: number; from: number; to: number; version?: string };
 
 export function ItemIcon({ item }: { item: ServiceItem }) {
   if (item.kind === "song") return <Music size={14} />;
   if (item.kind === "reading") return <BookOpen size={14} />;
+  if (item.kind === "image") return <ImageIcon size={14} />;
   return <ListChecks size={14} />;
 }
 
@@ -38,6 +48,48 @@ export function ServicePanel(props: Props) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [newStep, setNewStep] = useState("");
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const stepInput = useRef<HTMLInputElement>(null);
+  const insertAt = useRef(0);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("mousedown", close);
+    window.addEventListener("blur", close);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [menu]);
+
+  const insert = (payload: DragItem, index: number) =>
+    update((s) => {
+      const items = [...s.items];
+      items.splice(index, 0, { ...payload, key: uid() } as ServiceItem);
+      return { ...s, items };
+    });
+
+  // Where a drop at clientY lands: before the row under the pointer, or after it past its middle.
+  const dropPosition = (e: React.DragEvent) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-index]");
+    if (!row) return service.items.length;
+    const i = Number(row.dataset.index);
+    const r = row.getBoundingClientRect();
+    return e.clientY > r.top + r.height / 2 ? i + 1 : i;
+  };
+
+  const openMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-index]");
+    const index = row ? Number(row.dataset.index) + 1 : service.items.length;
+    setMenu({ x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 180), index });
+  };
 
   const move = (from: number, to: number) =>
     update((s) => {
@@ -74,7 +126,7 @@ export function ServicePanel(props: Props) {
   );
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" onContextMenu={openMenu}>
       <div className="panel-head">
         <span className="eyebrow">Ordem do culto</span>
       </div>
@@ -97,11 +149,29 @@ export function ServicePanel(props: Props) {
         </div>
       </div>
 
-      <div className="service-list">
+      <div
+        className={`service-list ${dropIndex === service.items.length ? "drop-end" : ""}`}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          setDropIndex(dropPosition(e));
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropIndex(null);
+        }}
+        onDrop={(e) => {
+          const raw = e.dataTransfer.getData(DRAG_TYPE);
+          if (!raw) return;
+          e.preventDefault();
+          insert(JSON.parse(raw) as DragItem, dropPosition(e));
+          setDropIndex(null);
+        }}
+      >
         {service.items.length === 0 && (
           <p className="empty">
-            Monte a ordem do culto: músicas, leituras e etapas como oração e
-            avisos.
+            Arraste músicas e versículos para cá, ou clique com o botão direito para
+            adicionar uma imagem.
           </p>
         )}
         {service.items.map((item, index) => {
@@ -154,10 +224,12 @@ export function ServicePanel(props: Props) {
             props.selectedKey === key ? "is-selected" : "",
             props.liveKey === key ? "is-live" : "",
             dragIndex === index ? "is-dragging" : "",
+            dropIndex === index ? "drop-before" : "",
           ].join(" ");
           return (
             <div
               key={item.key}
+              data-index={index}
               className={classes}
               draggable
               onDragStart={() => setDragIndex(index)}
@@ -229,6 +301,7 @@ export function ServicePanel(props: Props) {
 
       <div className="step-add">
         <input
+          ref={stepInput}
           className="control"
           value={newStep}
           placeholder="Adicionar etapa: Oração, Avisos, Sermão…"
@@ -244,6 +317,61 @@ export function ServicePanel(props: Props) {
           <Plus size={15} />
         </button>
       </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) props.onAddImage(file, insertAt.current);
+          e.target.value = "";
+        }}
+      />
+
+      {menu && (
+        <div
+          className="context-menu"
+          style={{ left: menu.x, top: menu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <button
+            onClick={() => {
+              insertAt.current = menu.index;
+              setMenu(null);
+              fileInput.current?.click();
+            }}
+          >
+            <ImageIcon size={15} /> Adicionar imagem…
+          </button>
+          <button
+            onClick={() => {
+              setMenu(null);
+              props.onOpenLibrary("songs");
+            }}
+          >
+            <Music size={15} /> Adicionar música…
+          </button>
+          <button
+            onClick={() => {
+              setMenu(null);
+              props.onOpenLibrary("bible");
+            }}
+          >
+            <BookOpen size={15} /> Adicionar versículo…
+          </button>
+          <div className="context-menu-sep" />
+          <button
+            onClick={() => {
+              setMenu(null);
+              stepInput.current?.focus();
+            }}
+          >
+            <ListChecks size={15} /> Adicionar etapa
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

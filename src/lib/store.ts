@@ -7,7 +7,8 @@ type ItemBase = { key: string; person?: string };
 export type ServiceItem =
   | (ItemBase & { kind: "song"; songId: string })
   | (ItemBase & { kind: "reading" } & Reading)
-  | (ItemBase & { kind: "step"; title: string });
+  | (ItemBase & { kind: "step"; title: string })
+  | (ItemBase & { kind: "image"; imageId: string; title: string });
 
 export type Service = {
   id: string;

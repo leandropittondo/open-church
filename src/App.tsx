@@ -9,7 +9,11 @@ import {
   type Book,
   type Reading,
   type Slide,
+  BIBLE_VERSIONS,
   loadBible,
+  readingKey,
+  versionLabel,
+  versionOf,
   readingSlides,
   readingTitle,
   songSlides,
@@ -22,46 +26,45 @@ import {
   openProjector,
   sendToProjector,
 } from "./lib/projector";
+import { loadImage, saveImage } from "./lib/images";
 import { useSongLibrary } from "./lib/songs";
 import { itemKey, itemKind, itemTitle } from "./lib/items";
 import { type RemoteCommand, type RemoteInfo, listenRemote, publishRemoteState, startRemote } from "./lib/remote";
 import { type Service, type ServiceItem, formatDate, uid, useServices } from "./lib/store";
 
 type Selection =
-  { kind: "song"; songId: string } | { kind: "reading"; reading: Reading };
+  | { kind: "song"; songId: string }
+  | { kind: "reading"; reading: Reading }
+  | { kind: "image"; imageId: string; title: string };
 type Tab = "agenda" | "songs" | "bible";
 
 function selectionKey(s: Selection): string {
-  return s.kind === "song"
-    ? `song:${s.songId}`
-    : `reading:${s.reading.book}:${s.reading.chapter}:${s.reading.from}:${s.reading.to}`;
+  if (s.kind === "song") return `song:${s.songId}`;
+  if (s.kind === "image") return `image:${s.imageId}`;
+  return readingKey(s.reading);
 }
 
+/** One more verse before or after the reading, within its chapter: the arrows never cross into another chapter. */
 function extendReading(books: Book[], r: Reading, delta: number): Reading | null {
-  const chapters = books[r.book]?.chapters ?? [];
-  if (delta > 0) {
-    if (r.to < (chapters[r.chapter - 1]?.length ?? 0)) return { ...r, to: r.to + 1 };
-    if (r.chapter < chapters.length) return { ...r, chapter: r.chapter + 1, from: 1, to: 1 };
-  } else {
-    if (r.from > 1) return { ...r, from: r.from - 1 };
-    if (r.chapter > 1) {
-      const last = chapters[r.chapter - 2].length;
-      return { ...r, chapter: r.chapter - 1, from: last, to: last };
-    }
-  }
+  const count = books[r.book]?.chapters[r.chapter - 1]?.length ?? 0;
+  if (delta > 0 && r.to < count) return { ...r, to: r.to + 1 };
+  if (delta < 0 && r.from > 1) return { ...r, from: r.from - 1 };
   return null;
 }
 
 function fromItem(item: ServiceItem): Selection | null {
   if (item.kind === "song") return { kind: "song", songId: item.songId };
   if (item.kind === "reading") return { kind: "reading", reading: item };
+  if (item.kind === "image") return { kind: "image", imageId: item.imageId, title: item.title };
   return null;
 }
 
 export default function App() {
   const library = useSongLibrary();
   const songs = library.songs;
-  const [books, setBooks] = useState<Book[] | null>(null);
+  // Installed Bible versions by id; `books` (the first one) gives book names for titles.
+  const [bibles, setBibles] = useState<Record<string, Book[]> | null>(null);
+  const [bibleVersion, setBibleVersion] = useState("ara");
   const [services, setServices] = useServices();
   const [activeId, setActiveId] = useState(() => services[0].id);
   const [tab, setTab] = useState<Tab>("songs");
@@ -70,9 +73,12 @@ export default function App() {
   const [live, setLive] = useState<Live | null>(null);
   const [blank, setBlank] = useState(false);
   const [projectorOpen, setProjectorOpen] = useState(false);
+  const [images, setImages] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
-    void loadBible().then(setBooks);
+    void Promise.all(BIBLE_VERSIONS.map(async (v) => [v.id, await loadBible(v.id)] as const)).then((loaded) =>
+      setBibles(Object.fromEntries(loaded.filter(([, b]) => b.length))),
+    );
     return answerReady();
   }, []);
 
@@ -88,6 +94,26 @@ export default function App() {
     [songs],
   );
 
+  // Load the images used by the services (kept in IndexedDB).
+  useEffect(() => {
+    const ids = services.flatMap((s) => s.items).flatMap((i) => (i.kind === "image" ? [i.imageId] : []));
+    const missing = ids.filter((id) => !images.has(id));
+    if (!missing.length) return;
+    void Promise.all(missing.map(async (id) => [id, await loadImage(id)] as const)).then((loaded) =>
+      setImages((prev) => {
+        const next = new Map(prev);
+        for (const [id, url] of loaded) if (url) next.set(id, url);
+        return next;
+      }),
+    );
+  }, [services]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const books = bibles ? (bibles.ara ?? Object.values(bibles)[0] ?? []) : null;
+  const booksFor = useCallback(
+    (r: Reading): Book[] | null => (bibles ? (bibles[versionOf(r)] ?? books) : null),
+    [bibles, books],
+  );
+
   const resolve = useCallback(
     (s: Selection | null): { title: string; slides: Slide[] } | null => {
       if (!s) return null;
@@ -95,14 +121,19 @@ export default function App() {
         const song = songsById.get(s.songId);
         return song ? { title: song.title, slides: songSlides(song) } : null;
       }
-      return books
+      if (s.kind === "image") {
+        const url = images.get(s.imageId);
+        return url ? { title: s.title, slides: [{ text: "", image: url, label: "Imagem" }] } : null;
+      }
+      const b = booksFor(s.reading);
+      return b
         ? {
-            title: readingTitle(books, s.reading),
-            slides: readingSlides(books, s.reading),
+            title: `${readingTitle(b, s.reading)} · ${versionLabel(s.reading)}`,
+            slides: readingSlides(b, s.reading),
           }
         : null;
     },
-    [songsById, books],
+    [songsById, booksFor, images],
   );
 
   const current = resolve(selection);
@@ -145,20 +176,18 @@ export default function App() {
       if (!live) return;
       const target = live.index + delta;
       // A reading continues past its range: next/previous verse, then the next/previous chapter.
-      if ((target < 0 || target >= live.slides.length) && selection?.kind === "reading" && selectionKey(selection) === live.key && books) {
-        const next = extendReading(books, selection.reading, delta);
+      if ((target < 0 || target >= live.slides.length) && selection?.kind === "reading" && selectionKey(selection) === live.key && booksFor(selection.reading)) {
+        const next = extendReading(booksFor(selection.reading)!, selection.reading, delta);
         if (next) {
-          const count = next.to - next.from + 1;
-          const sameChapter = next.chapter === selection.reading.chapter;
           setBibleReading(next);
-          present({ kind: "reading", reading: next }, delta > 0 ? (sameChapter ? count - 1 : 0) : 0);
+          present({ kind: "reading", reading: next }, delta > 0 ? next.to - next.from : 0);
         }
         return;
       }
       const index = Math.min(Math.max(target, 0), live.slides.length - 1);
       if (index !== live.index) void show({ ...live, index });
     },
-    [live, show, selection, books, present],
+    [live, show, selection, booksFor, present],
   );
 
   const toggleBlank = useCallback(() => {
@@ -233,7 +262,7 @@ export default function App() {
       projectorOpen,
       blank,
       live: live && slide
-        ? { title: live.title, index: live.index, total: live.slides.length, text: slide.text, caption: slide.caption }
+        ? { title: live.title, index: live.index, total: live.slides.length, text: slide.text, caption: slide.caption, note: slide.note, chapterEnd: !!slide.chapterEnd }
         : null,
       slides: live?.slides.map((sl, i) => ({ label: sl.label || `${i + 1}`, text: sl.text })) ?? [],
       service: {
@@ -305,11 +334,34 @@ export default function App() {
           const s = fromItem(item);
           if (!s) return;
           setSelection(s);
-          if (s.kind === "reading") setBibleReading(s.reading);
+          if (s.kind === "reading") {
+            setBibleReading(s.reading);
+            setBibleVersion(versionOf(s.reading));
+          }
         }}
         onPresent={(item) => {
           const s = fromItem(item);
           if (s) present(s);
+        }}
+        onAddImage={(file, index) => {
+          void saveImage(file)
+            .then(({ id, url }) => {
+              setImages((prev) => new Map(prev).set(id, url));
+              const title = file.name.replace(/\.[^.]+$/, "");
+              updateService((s) => {
+                const items = [...s.items];
+                items.splice(index, 0, { key: uid(), kind: "image", imageId: id, title });
+                return { ...s, items };
+              });
+              setSelection({ kind: "image", imageId: id, title });
+            })
+            .catch((e) => console.error("image", e));
+        }}
+        onOpenLibrary={(next) => {
+          setTab(next);
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLInputElement>(".library .search input")?.focus(),
+          );
         }}
       />
 
@@ -331,7 +383,7 @@ export default function App() {
             className={`tab ${tab === "bible" ? "is-active" : ""}`}
             onClick={() => setTab("bible")}
           >
-            Bíblia ARA
+            Bíblia
           </button>
         </div>
         {tab === "agenda" ? (
@@ -360,7 +412,10 @@ export default function App() {
           />
         ) : (
           <BiblePicker
-            books={books}
+            books={bibles ? (bibles[bibleVersion] ?? books) : null}
+            versions={BIBLE_VERSIONS.filter((v) => bibles?.[v.id])}
+            version={bibles?.[bibleVersion] ? bibleVersion : (Object.keys(bibles ?? {})[0] ?? "ara")}
+            onVersion={setBibleVersion}
             reading={bibleReading}
             onChange={(reading) => {
               setBibleReading(reading);

@@ -2,6 +2,7 @@ import { Pencil, Plus, Search } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { type Song, normalize } from "../lib/data";
 import { newSongId } from "../lib/songs";
+import { DRAG_TYPE } from "./ServicePanel";
 import { SongEditor } from "./SongEditor";
 
 type Props = {
@@ -114,6 +115,11 @@ export function SongLibrary({
               className={`song-row ${selectedKey === key ? "is-selected" : ""} ${liveKey === key ? "is-live" : ""}`}
               onClick={() => onSelect(song)}
               onDoubleClick={() => onPresent(song)}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "copy";
+                e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: "song", songId: song.id }));
+              }}
             >
               <span className="item-text">
                 <span className="item-title">

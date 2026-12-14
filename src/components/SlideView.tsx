@@ -44,7 +44,8 @@ export function SlideView({
 
   return (
     <div ref={frame} className={`slide ${className}`}>
-      {slide && (
+      {slide?.image && <img className="slide-image" src={slide.image} alt="" />}
+      {slide && !slide.image && (
         <>
           <div ref={text} className="slide-text">
             <div ref={inner}>{slide.text}</div>

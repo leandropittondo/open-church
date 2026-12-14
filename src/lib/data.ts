@@ -7,14 +7,43 @@ export type Song = {
 };
 export type Book = { name: string; chapters: string[][] };
 
-export type Slide = { text: string; caption?: string; label?: string };
+export type Slide = {
+  text: string;
+  caption?: string;
+  label?: string;
+  image?: string;
+  /** Operator-only note, never projected: "33 de 36" for a verse. */
+  note?: string;
+  /** Last verse of its chapter. */
+  chapterEnd?: boolean;
+};
 
 export type Reading = {
   book: number;
   chapter: number;
   from: number;
   to: number;
+  /** Bible version id; readings saved before versions existed are ARA. */
+  version?: string;
 };
+
+/** Bible versions the app knows. Each is loaded from public/data/<id>.json when that file exists. */
+export const BIBLE_VERSIONS = [
+  { id: "ara", label: "ARA" },
+  { id: "nvi", label: "NVI" },
+] as const;
+
+export function versionOf(r: Reading): string {
+  return r.version ?? "ara";
+}
+
+export function versionLabel(r: Reading): string {
+  return BIBLE_VERSIONS.find((v) => v.id === versionOf(r))?.label ?? versionOf(r).toUpperCase();
+}
+
+export function readingKey(r: Reading): string {
+  return `reading:${versionOf(r)}:${r.book}:${r.chapter}:${r.from}:${r.to}`;
+}
 
 // The data files are generated locally (scripts/build-data.py) and are not in the repository.
 // A missing file loads as an empty list.
@@ -25,16 +54,16 @@ function loadJson<T>(url: string): Promise<T[]> {
 }
 
 let songsPromise: Promise<Song[]> | null = null;
-let biblePromise: Promise<Book[]> | null = null;
+const biblePromises = new Map<string, Promise<Book[]>>();
 
 export function loadSongs(): Promise<Song[]> {
   songsPromise ??= loadJson<Song>("/data/songs.json");
   return songsPromise;
 }
 
-export function loadBible(): Promise<Book[]> {
-  biblePromise ??= loadJson<Book>("/data/ara.json");
-  return biblePromise;
+export function loadBible(version = "ara"): Promise<Book[]> {
+  if (!biblePromises.has(version)) biblePromises.set(version, loadJson<Book>(`/data/${version}.json`));
+  return biblePromises.get(version)!;
 }
 
 export function normalize(value: string): string {
@@ -66,7 +95,9 @@ export function readingSlides(books: Book[], r: Reading): Slide[] {
     if (!text) continue;
     slides.push({
       text,
-      caption: `${name} ${r.chapter}:${v} · ARA`,
+      caption: `${name} ${r.chapter}:${v} · ${versionLabel(r)}`,
+      note: `${v} de ${verses.length}`,
+      chapterEnd: v === verses.length,
       label: `v. ${v}`,
     });
   }

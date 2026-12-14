@@ -7,10 +7,16 @@ import {
   parseReference,
   readingTitle,
   searchVerses,
+  versionLabel,
+  versionOf,
 } from "../lib/data";
+import { DRAG_TYPE } from "./ServicePanel";
 
 type Props = {
   books: Book[] | null;
+  versions: readonly { id: string; label: string }[];
+  version: string;
+  onVersion: (id: string) => void;
   reading: Reading | null;
   onChange: (reading: Reading) => void;
   onPresent: (reading: Reading) => void;
@@ -20,7 +26,13 @@ type Props = {
 type View = { book: number; chapter: number };
 
 /** One search field: a reference ("jo 3:16", "sl 23") opens that chapter, any other text searches the verses. */
-export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Props) {
+export function BiblePicker(props: Props) {
+  const { books, versions, version, reading } = props;
+  // Every reading picked here carries the version being shown.
+  const withVersion = (r: Reading): Reading => ({ ...r, version });
+  const onChange = (r: Reading) => props.onChange(withVersion(r));
+  const onPresent = (r: Reading) => props.onPresent(withVersion(r));
+  const onAdd = (r: Reading) => props.onAdd(withVersion(r));
   const [query, setQuery] = useState("");
   const [view, setView] = useState<View>(() =>
     reading ? { book: reading.book, chapter: reading.chapter } : { book: 42, chapter: 3 },
@@ -69,6 +81,7 @@ export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Prop
   const chapterCount = books[view.book].chapters.length;
   const isSelected = (v: number) =>
     !!reading &&
+    versionOf(reading) === version &&
     reading.book === view.book &&
     reading.chapter === view.chapter &&
     v >= reading.from &&
@@ -82,6 +95,12 @@ export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Prop
       setAnchor(v);
       onChange({ ...base, from: v, to: v });
     }
+  };
+
+  const dragReading = (e: React.DragEvent, r: Reading) => {
+    e.dataTransfer.effectAllowed = "copy";
+    const { book, chapter, from, to } = r;
+    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: "reading", book, chapter, from, to, version }));
   };
 
   const goChapter = (delta: number) => {
@@ -123,6 +142,19 @@ export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Prop
             <span className="count">{hits.length === 60 ? "60+" : hits.length}</span>
           ) : null}
         </label>
+        {versions.length > 1 && (
+          <div className="segmented" role="group" aria-label="Versão da Bíblia">
+            {versions.map((v) => (
+              <button
+                key={v.id}
+                className={v.id === version ? "is-active" : ""}
+                onClick={() => props.onVersion(v.id)}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {showHits ? (
@@ -138,6 +170,8 @@ export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Prop
                 onChange(hit);
               }}
               onDoubleClick={() => onPresent(hit)}
+              draggable
+              onDragStart={(e) => dragReading(e, hit)}
             >
               <span className="verse-ref">{readingTitle(books, hit)}</span>
               <span>{hit.text}</span>
@@ -180,6 +214,16 @@ export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Prop
                 onDoubleClick={() =>
                   onPresent({ book: view.book, chapter: view.chapter, from: i + 1, to: i + 1 })
                 }
+                draggable
+                onDragStart={(e) =>
+                  // Dragging a verse inside the selection drags the whole selected range.
+                  dragReading(
+                    e,
+                    isSelected(i + 1) && reading
+                      ? reading
+                      : { book: view.book, chapter: view.chapter, from: i + 1, to: i + 1 },
+                  )
+                }
               >
                 <span className="verse-num">{i + 1}</span>
                 <span>{text}</span>
@@ -191,7 +235,9 @@ export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Prop
 
       {reading && (
         <div className="pane-footer">
-          <span className="item-title">{readingTitle(books, reading)}</span>
+          <span className="item-title">
+            {readingTitle(books, reading)} · {versionLabel(reading)}
+          </span>
           <div className="row-actions">
             <button className="btn" onClick={() => onAdd(reading)}>
               <Plus size={14} /> Adicionar ao culto

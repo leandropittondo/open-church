@@ -178,7 +178,7 @@
 
         const live = s.live;
         if (live && !s.blank) {
-          $("live").innerHTML = `<span class="live-text">${esc(live.text)}</span>` + (live.caption ? `<span class="live-caption">${esc(live.caption)}</span>` : "");
+          $("live").innerHTML = `<span class="live-text">${esc(live.text)}</span>` + (live.caption ? `<span class="live-caption">${esc(live.caption)}${live.chapterEnd ? " · último versículo do capítulo" : ""}</span>` : "");
         } else {
           $("live").innerHTML = `<span class="live-empty">${s.blank ? "Tela preta" : "Nada no ar"}</span>`;
         }

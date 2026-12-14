@@ -66,8 +66,9 @@ export function Stage(props: Props) {
         <div className="live-controls">
           <span className="live-title">
             {live
-              ? `${live.title} · ${live.index + 1}/${live.slides.length}`
+              ? `${live.title} · ${live.slides[live.index]?.note ? `versículo ${live.slides[live.index].note}` : `${live.index + 1}/${live.slides.length}`}`
               : "Nada no ar"}
+            {live?.slides[live.index]?.chapterEnd && <span className="badge warn">Último versículo do capítulo</span>}
           </span>
           <div className="row-actions">
             <button
@@ -121,8 +122,13 @@ export function Stage(props: Props) {
                 >
                   <span className="slide-card-label">
                     {slide.label || `${i + 1}`}
+                    {slide.chapterEnd && " · fim do capítulo"}
                   </span>
-                  <span className="slide-card-text">{slide.text}</span>
+                  {slide.image ? (
+                    <img className="slide-card-image" src={slide.image} alt="" />
+                  ) : (
+                    <span className="slide-card-text">{slide.text}</span>
+                  )}
                 </button>
               );
             })}

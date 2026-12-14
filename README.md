@@ -7,7 +7,7 @@ A desktop app to run song lyrics and Bible readings on the projector during chur
 - **Agenda**: schedule services (name, date, time) and duplicate one to the next week.
 - **Service order**: songs, Bible readings and steps (prayer, notices, sermon), each with an optional person responsible.
 - **Songs**: search by title, artist or a line of the lyrics. Slides are numbered `2/7`. Create, edit and delete songs in the app. Import a Holyrics export.
-- **Bible**: one search field. Type a reference (`Jo 3:16-18`, `Sl 23`, `Jo 1.3-` runs to the end of the chapter) or words from the text. Shift+click selects a range.
+- **Bible**: ARA and NVI, one search field. Type a reference (`Jo 3:16-18`, `Sl 23`, `Jo 1.3-` runs to the end of the chapter) or words from the text. Shift+click selects a range. The arrows stop at the last verse of the chapter.
 - **Projection**: white text on a black slide, one stanza or verse per slide. Opens fullscreen on the second monitor.
 - **Phone remote**: control the slides from a phone on the same Wi-Fi. No internet and no app install needed.
 
@@ -53,6 +53,11 @@ python3 -I scripts/build-data.py <holyrics-export.json> <bible.sqlite> public/da
 
 - **Songs**: a JSON export of the Holyrics song library.
 - **Bible**: a SQLite file in the [bible-api](https://github.com/EduCintraBR/bible-api) format. Use a translation you are licensed to use.
+- **More Bible versions**: the app shows a version switch when more than one file is installed (`ara.json`, `nvi.json`). Convert a JSON in the [thiagobodruk/biblia](https://github.com/thiagobodruk/biblia) format with:
+
+  ```bash
+  python3 -I scripts/convert-bible-json.py <nvi.json> public/data/nvi.json
+  ```
 
 Rebuild the app after generating the data.
 
