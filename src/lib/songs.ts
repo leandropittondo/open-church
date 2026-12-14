@@ -82,11 +82,9 @@ export function newSongId(): string {
   return `u-${uid()}`;
 }
 
-/** Lyrics as plain text: parts separated by a blank line, optional "[Coro]" line naming a part. */
+/** Lyrics as plain text: parts separated by a blank line. A "[Coro]"-style first line is still accepted and dropped. */
 export function partsToText(parts: SongPart[]): string {
-  return parts
-    .map((p) => (p.label ? `[${p.label}]\n${p.text}` : p.text))
-    .join("\n\n");
+  return parts.map((p) => p.text).join("\n\n");
 }
 
 export function textToParts(text: string): SongPart[] {

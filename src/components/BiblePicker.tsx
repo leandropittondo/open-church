@@ -1,10 +1,12 @@
-import { Plus, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Book,
   type Reading,
+  isReferenceQuery,
   parseReference,
   readingTitle,
+  searchVerses,
 } from "../lib/data";
 
 type Props = {
@@ -15,34 +17,45 @@ type Props = {
   onAdd: (reading: Reading) => void;
 };
 
-const OLD_TESTAMENT = 39;
+type View = { book: number; chapter: number };
 
-export function BiblePicker({
-  books,
-  reading,
-  onChange,
-  onPresent,
-  onAdd,
-}: Props) {
+/** One search field: a reference ("jo 3:16", "sl 23") opens that chapter, any other text searches the verses. */
+export function BiblePicker({ books, reading, onChange, onPresent, onAdd }: Props) {
   const [query, setQuery] = useState("");
-  const [book, setBook] = useState(reading?.book ?? 42);
-  const [chapter, setChapter] = useState(reading?.chapter ?? 3);
+  const [view, setView] = useState<View>(() =>
+    reading ? { book: reading.book, chapter: reading.chapter } : { book: 42, chapter: 3 },
+  );
   const [anchor, setAnchor] = useState<number | null>(null);
   const verseList = useRef<HTMLDivElement>(null);
-  const bookList = useRef<HTMLDivElement>(null);
+  const deferred = useDeferredValue(query);
 
+  const parsed = books && query.trim() && isReferenceQuery(books, query) ? parseReference(books, query) : null;
+  const wordSearch = !!books && deferred.trim().length >= 3 && !isReferenceQuery(books, deferred);
+  const hits = useMemo(
+    () => (books && wordSearch ? searchVerses(books, deferred) : []),
+    [books, deferred, wordSearch],
+  );
+
+  // A reference typed in the field moves the chapter view as you type.
   useEffect(() => {
-    bookList.current?.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
-  }, [book, books]);
+    if (parsed) setView({ book: parsed.book, chapter: parsed.chapter });
+  }, [parsed?.book, parsed?.chapter]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Follow the reading when it changes elsewhere (arrow keys past the end of a chapter, a service item).
   useEffect(() => {
     if (!reading) return;
-    setBook(reading.book);
-    setChapter(reading.chapter);
+    setView({ book: reading.book, chapter: reading.chapter });
     verseList.current
       ?.querySelector<HTMLElement>(`[data-verse="${reading.from}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }, [reading]);
+
+  useEffect(() => {
+    if (!parsed) return;
+    verseList.current
+      ?.querySelector<HTMLElement>(`[data-verse="${parsed.from}"]`)
+      ?.scrollIntoView({ block: "start" });
+  }, [parsed?.book, parsed?.chapter, parsed?.from]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!books) return <p className="empty">Carregando a Bíblia…</p>;
   if (!books.length)
@@ -52,117 +65,132 @@ export function BiblePicker({
       </p>
     );
 
-  const verses = books[book].chapters[chapter - 1] ?? [];
-  const parsed = query.trim() ? parseReference(books, query) : null;
-  const selected = (v: number) =>
-    reading &&
-    reading.book === book &&
-    reading.chapter === chapter &&
+  const verses = books[view.book].chapters[view.chapter - 1] ?? [];
+  const chapterCount = books[view.book].chapters.length;
+  const isSelected = (v: number) =>
+    !!reading &&
+    reading.book === view.book &&
+    reading.chapter === view.chapter &&
     v >= reading.from &&
     v <= reading.to;
 
   const pickVerse = (v: number, extend: boolean) => {
+    const base = { book: view.book, chapter: view.chapter };
     if (extend && anchor !== null) {
-      onChange({
-        book,
-        chapter,
-        from: Math.min(anchor, v),
-        to: Math.max(anchor, v),
-      });
+      onChange({ ...base, from: Math.min(anchor, v), to: Math.max(anchor, v) });
     } else {
       setAnchor(v);
-      onChange({ book, chapter, from: v, to: v });
+      onChange({ ...base, from: v, to: v });
     }
   };
 
-  const pickChapter = (c: number) => {
-    setChapter(c);
+  const goChapter = (delta: number) => {
+    const chapter = view.chapter + delta;
+    if (chapter < 1 || chapter > chapterCount) return;
+    setView({ ...view, chapter });
+    setQuery("");
     setAnchor(null);
     verseList.current?.scrollTo({ top: 0 });
   };
 
+  const showHits = wordSearch && query.trim().length >= 3;
+
   return (
     <div className="library-pane">
-      <label className="search">
-        <Search size={15} />
-        <input
-          value={query}
-          placeholder="Referência: Jo 3:16-18, Sl 23, 1Co 13"
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && parsed) {
-              setAnchor(parsed.from);
-              onChange(parsed);
-              if (e.metaKey || e.ctrlKey) onPresent(parsed);
-            }
-          }}
-        />
-        {parsed && (
-          <span className="count">{readingTitle(books, parsed)} ↵</span>
-        )}
-      </label>
-
-      <div className="bible-grid">
-        <div className="bible-books" ref={bookList}>
-          {books.map((b, i) => (
-            <div key={b.name}>
-              {(i === 0 || i === OLD_TESTAMENT) && (
-                <div className="eyebrow group">
-                  {i === 0 ? "Antigo Testamento" : "Novo Testamento"}
-                </div>
-              )}
-              <button
-                className={`list-btn ${i === book ? "is-selected" : ""}`}
-                onClick={() => {
-                  setBook(i);
-                  pickChapter(1);
-                }}
-              >
-                {b.name}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="bible-chapters">
-          <div className="eyebrow group">Capítulo</div>
-          <div className="chapter-grid">
-            {books[book].chapters.map((_, i) => (
-              <button
-                key={i}
-                className={`chip ${i + 1 === chapter ? "is-selected" : ""}`}
-                onClick={() => pickChapter(i + 1)}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="bible-verses" ref={verseList}>
-          <div className="eyebrow group">
-            {books[book].name} {chapter} · clique para selecionar, Shift+clique
-            para intervalo
-          </div>
-          {verses.map((text, i) => (
-            <div
-              key={i}
-              data-verse={i + 1}
-              className={`verse-row ${selected(i + 1) ? "is-selected" : ""}`}
-              onClick={(e) => pickVerse(i + 1, e.shiftKey)}
-              onDoubleClick={() =>
-                onPresent({ book, chapter, from: i + 1, to: i + 1 })
+      <div className="library-head">
+        <label className="search">
+          <Search size={15} />
+          <input
+            autoFocus
+            value={query}
+            placeholder="Jo 3:16, Jo 1.3- (até o fim), Sl 23 ou uma palavra"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.stopPropagation();
+                setQuery("");
               }
-            >
-              <span className="verse-num">{i + 1}</span>
-              <span>{text}</span>
-            </div>
-          ))}
-        </div>
+              if (e.key === "Enter" && parsed) {
+                setAnchor(parsed.from);
+                onChange(parsed);
+                if (e.metaKey || e.ctrlKey) onPresent(parsed);
+              }
+            }}
+          />
+          {parsed ? (
+            <span className="count">{readingTitle(books, parsed)} ↵</span>
+          ) : showHits ? (
+            <span className="count">{hits.length === 60 ? "60+" : hits.length}</span>
+          ) : null}
+        </label>
       </div>
 
+      {showHits ? (
+        <div className="verse-list" ref={verseList}>
+          {hits.length === 0 && <p className="empty">Nenhum versículo encontrado.</p>}
+          {hits.map((hit) => (
+            <div
+              key={`${hit.book}:${hit.chapter}:${hit.from}`}
+              className="verse-row is-hit"
+              onClick={() => {
+                setQuery("");
+                setAnchor(hit.from);
+                onChange(hit);
+              }}
+              onDoubleClick={() => onPresent(hit)}
+            >
+              <span className="verse-ref">{readingTitle(books, hit)}</span>
+              <span>{hit.text}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="chapter-head">
+            <span className="item-title">
+              {books[view.book].name} {view.chapter}
+            </span>
+            <span className="row-actions">
+              <span className="hint">Shift+clique seleciona um intervalo</span>
+              <button
+                className="icon-btn"
+                title="Capítulo anterior"
+                disabled={view.chapter <= 1}
+                onClick={() => goChapter(-1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                className="icon-btn"
+                title="Próximo capítulo"
+                disabled={view.chapter >= chapterCount}
+                onClick={() => goChapter(1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </span>
+          </div>
+          <div className="verse-list" ref={verseList}>
+            {verses.map((text, i) => (
+              <div
+                key={i}
+                data-verse={i + 1}
+                className={`verse-row ${isSelected(i + 1) ? "is-selected" : ""}`}
+                onClick={(e) => pickVerse(i + 1, e.shiftKey)}
+                onDoubleClick={() =>
+                  onPresent({ book: view.book, chapter: view.chapter, from: i + 1, to: i + 1 })
+                }
+              >
+                <span className="verse-num">{i + 1}</span>
+                <span>{text}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
       {reading && (
-        <div className="bible-footer">
+        <div className="pane-footer">
           <span className="item-title">{readingTitle(books, reading)}</span>
           <div className="row-actions">
             <button className="btn" onClick={() => onAdd(reading)}>

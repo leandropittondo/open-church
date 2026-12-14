@@ -6,9 +6,9 @@ A desktop app to run song lyrics and Bible readings on the projector during chur
 
 - **Agenda**: schedule services (name, date, time) and duplicate one to the next week.
 - **Service order**: songs, Bible readings and steps (prayer, notices, sermon), each with an optional person responsible.
-- **Songs**: search by title, artist or a line of the lyrics. Create, edit and delete songs in the app. Import a Holyrics export.
-- **Bible**: book, chapter and verse picker, or type a reference (`Jo 3:16-18`, `Sl 23`). Shift+click selects a range.
-- **Projection**: white text on a black slide, one stanza or verse per slide, with the stanza name in the footer (`Estrofe 2 · 3/7`, `Coro`). Opens fullscreen on the second monitor.
+- **Songs**: search by title, artist or a line of the lyrics. Slides are numbered `2/7`. Create, edit and delete songs in the app. Import a Holyrics export.
+- **Bible**: one search field. Type a reference (`Jo 3:16-18`, `Sl 23`, `Jo 1.3-` runs to the end of the chapter) or words from the text. Shift+click selects a range.
+- **Projection**: white text on a black slide, one stanza or verse per slide. Opens fullscreen on the second monitor.
 - **Phone remote**: control the slides from a phone on the same Wi-Fi. No internet and no app install needed.
 
 Everything is saved locally on the computer.

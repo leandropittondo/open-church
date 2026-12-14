@@ -41,26 +41,14 @@ export function normalize(value: string): string {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
-/**
- * One slide per part. The caption names the stanza: the Holyrics label when there is one,
- * otherwise a text that repeats is the chorus ("Coro") and the others are numbered stanzas.
- */
+/** One slide per part, numbered "2/7" in the footer. */
 export function songSlides(song: Song): Slide[] {
-  const count = new Map<string, number>();
-  for (const p of song.parts) count.set(p.text, (count.get(p.text) ?? 0) + 1);
-  const named = new Map<string, string>();
-  let stanza = 0;
-  return song.parts.map((part, i) => {
-    let label = part.label;
-    if (!label) {
-      label = named.get(part.text) ?? "";
-      if (!label) {
-        label = (count.get(part.text) ?? 0) > 1 ? "Coro" : `Estrofe ${++stanza}`;
-        named.set(part.text, label);
-      }
-    }
-    return { text: part.text, label, caption: `${label} · ${i + 1}/${song.parts.length}` };
-  });
+  const n = song.parts.length;
+  return song.parts.map((part, i) => ({
+    text: part.text,
+    label: `${i + 1}`,
+    caption: `${i + 1}/${n}`,
+  }));
 }
 
 export function readingTitle(books: Book[], r: Reading): string {
@@ -85,12 +73,12 @@ export function readingSlides(books: Book[], r: Reading): Slide[] {
   return slides;
 }
 
-/** Parses references such as "jo 3 16", "João 3:16-18", "1co 13", "salmos 23". */
+/** Parses references such as "jo 3 16", "João 3:16-18", "jo 1.3-" (to the end), "1co 13", "salmos 23". */
 export function parseReference(books: Book[], input: string): Reading | null {
   const raw = input.trim().toLowerCase();
   if (/^jó(\s|\d|$)/.test(raw)) input = `job${raw.slice(2)}`;
   const match = normalize(input).match(
-    /^(\d?\s*[a-z]+(?:\s+[a-z]+)*)\.?\s*(\d+)?(?:\s*[:.\s]\s*(\d+))?(?:\s*-\s*(\d+))?$/,
+    /^(\d?\s*[a-z]+(?:\s+[a-z]+)*)\.?\s*(\d+)?(?:\s*[:.\s]\s*(\d+))?(\s*-\s*(\d+|fim)?)?$/,
   );
   if (!match) return null;
   const key = match[1].replace(/\s+/g, "");
@@ -100,12 +88,51 @@ export function parseReference(books: Book[], input: string): Reading | null {
   const chapter = Math.min(Math.max(Number(match[2] ?? 1), 1), chapters.length);
   const count = chapters[chapter - 1].length;
   const from = Math.min(Math.max(Number(match[3] ?? 1), 1), count);
+  // "jo 1:3-" or "jo 1:3-fim" runs to the last verse of the chapter.
   const to = match[4]
-    ? Math.min(Math.max(Number(match[4]), from), count)
+    ? match[5] && match[5] !== "fim"
+      ? Math.min(Math.max(Number(match[5]), from), count)
+      : count
     : match[3]
       ? from
       : count;
   return { book, chapter, from, to };
+}
+
+/**
+ * True when the query should be read as a reference: it has a number, or it starts like a
+ * book name or abbreviation ("sl", "joao"). Anything else is a word search.
+ */
+export function isReferenceQuery(books: Book[], input: string): boolean {
+  const q = normalize(input);
+  if (!q) return false;
+  if (/\d/.test(q)) return true;
+  const key = q.replace(/\s+/g, "");
+  if (ALIASES[key]) return true;
+  return books.some((b) => normalize(b.name).replace(/\s+/g, "").startsWith(key));
+}
+
+export type VerseHit = Reading & { text: string };
+
+/** Verses with the exact phrase first, then verses containing every word, in Bible order. */
+export function searchVerses(books: Book[], input: string, limit = 60): VerseHit[] {
+  const phrase = normalize(input).replace(/\s+/g, " ");
+  const terms = phrase.split(" ").filter((t) => t.length > 1);
+  if (!terms.length) return [];
+  const exact: VerseHit[] = [];
+  const loose: VerseHit[] = [];
+  books.forEach((book, b) =>
+    book.chapters.forEach((verses, c) =>
+      verses.forEach((text, v) => {
+        if (exact.length >= limit) return;
+        const n = normalize(text);
+        const hit = () => ({ book: b, chapter: c + 1, from: v + 1, to: v + 1, text });
+        if (n.includes(phrase)) exact.push(hit());
+        else if (loose.length < limit && terms.every((t) => n.includes(t))) loose.push(hit());
+      }),
+    ),
+  );
+  return [...exact, ...loose].slice(0, limit);
 }
 
 // Common Brazilian abbreviations. "jo" is João; Jó is reached with "jó" or "job".

@@ -76,7 +76,7 @@ export function ServicePanel(props: Props) {
   return (
     <aside className="sidebar">
       <div className="panel-head">
-        <span className="eyebrow">Culto</span>
+        <span className="eyebrow">Ordem do culto</span>
       </div>
 
       <div className="service-meta">
@@ -88,33 +88,12 @@ export function ServicePanel(props: Props) {
           >
             {sorted.map((s) => (
               <option key={s.id} value={s.id}>
-                {formatDate(s.date)} · {s.name}
+                {s.name || "Culto"} · {formatDate(s.date)}
+                {s.time ? `, ${s.time}` : ""}
               </option>
             ))}
           </select>
           <ChevronDown size={14} className="select-icon" />
-        </div>
-        <input
-          className="control"
-          value={service.name}
-          placeholder="Nome do culto"
-          onChange={(e) => update((s) => ({ ...s, name: e.target.value }))}
-        />
-        <div className="service-fields">
-          <input
-            className="control"
-            type="date"
-            value={service.date}
-            onChange={(e) =>
-              update((s) => ({ ...s, date: e.target.value || s.date }))
-            }
-          />
-          <input
-            className="control time"
-            type="time"
-            value={service.time ?? ""}
-            onChange={(e) => update((s) => ({ ...s, time: e.target.value }))}
-          />
         </div>
       </div>
 

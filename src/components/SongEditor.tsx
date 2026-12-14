@@ -64,15 +64,12 @@ export function SongEditor({ song, isNew, status, onSave, onCancel, onDelete, on
           className="control lyrics"
           value={lyrics}
           spellCheck={false}
-          placeholder={"Cada parte vira um slide. Separe as partes com uma linha em branco.\n\n[Coro]\nUse uma linha entre colchetes para nomear a parte."}
+          placeholder={"Cada parte vira um slide.\n\nSepare as partes com uma linha em branco."}
           onChange={(e) => setLyrics(e.target.value)}
         />
-        <p className="hint">
-          Linha em branco separa os slides. Opcional: <code>[Coro]</code> ou <code>[Estrofe 1]</code> na
-          primeira linha da parte.
-        </p>
+        <p className="hint">Uma linha em branco separa os slides.</p>
       </div>
-      <div className="bible-footer">
+      <div className="pane-footer">
         <span className="row-actions">
           {!isNew &&
             (confirm === "delete" ? (
